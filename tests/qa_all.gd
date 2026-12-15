@@ -89,6 +89,7 @@ func _ready() -> void:
     await _test_storm(ow)
     _test_settings_roundtrip()
     await _test_performance_snapshot(ow)
+    await _test_material_integrity(ow)
     await _test_billiards()
     print("QA_SUMMARY pass=", _pass, " fail=", _fail)
     for f in _fails:
@@ -1266,3 +1267,121 @@ func _test_performance_snapshot(ow: Object) -> void:
     var scp: Object = ow.get("_scp096")
     if scp != null and is_instance_valid(scp):
         scp.set("_state", 0)
+
+func _pbr_collect_meshes(root: Node) -> Array:
+    var out: Array = []
+    if root == null:
+        return out
+    var stack: Array = [root]
+    while not stack.is_empty():
+        var n: Node = stack.pop_back()
+        if n is MeshInstance3D:
+            out.append(n)
+        for ch in n.get_children():
+            stack.append(ch)
+    return out
+
+func _pbr_surface_materials(mi: MeshInstance3D) -> Array:
+    var out: Array = []
+    if mi == null or mi.mesh == null:
+        return out
+    for s in range(mi.mesh.get_surface_count()):
+        var m: Material = mi.material_override if mi.material_override != null else mi.mesh.surface_get_material(s)
+        out.append({"mat": m, "surface": s})
+    return out
+
+func _pbr_group_state(meshes: Array) -> Dictionary:
+    var missing: int = 0
+    var surfaces: int = 0
+    for mi_v in meshes:
+        var mi := mi_v as MeshInstance3D
+        var entries: Array = _pbr_surface_materials(mi)
+        if entries.is_empty():
+            missing += 1
+        for e in entries:
+            surfaces += 1
+            if e["mat"] == null:
+                missing += 1
+    return {"meshes": meshes.size(), "surfaces": surfaces, "missing": missing}
+
+func _test_material_integrity(ow: Object) -> void:
+    # Faz 3 ilk dilim: yakin cekim hedefleri (silahlar + SCP + prop'lar) icin temel PBR denetimi.
+    # Kapsam disi: agac/otu dokulari (LOD diliminde ele alindi), envanter ikonlari, bilardo toplari.
+    var weapons: Array = []
+    weapons.append_array(_pbr_collect_meshes(ow.get("_ak_holder")))
+    weapons.append_array(_pbr_collect_meshes(ow.get("_sniper_holder")))
+    var props: Array = []
+    for w in ow.get("_wreck_props"):
+        props.append_array(_pbr_collect_meshes(w))
+    for fp in ow.get("_facility_props"):
+        props.append_array(_pbr_collect_meshes(fp))
+    var scp: Object = ow.get("_scp096")
+    var scp_meshes: Array = _pbr_collect_meshes(scp) if scp != null else []
+    var w_state: Dictionary = _pbr_group_state(weapons)
+    var p_state: Dictionary = _pbr_group_state(props)
+    var s_state: Dictionary = _pbr_group_state(scp_meshes)
+    check("pbr.weapons_materials_present", int(w_state["meshes"]) > 0 and int(w_state["missing"]) == 0, str(w_state))
+    check("pbr.props_materials_present", int(p_state["meshes"]) > 0 and int(p_state["missing"]) == 0, str(p_state))
+    check("pbr.scp_materials_present", int(s_state["meshes"]) > 0 and int(s_state["missing"]) == 0, str(s_state))
+    var min_tex_ws: int = 99999
+    var min_tex_props: int = 99999
+    var tex_count_ws: int = 0
+    var tex_count_props: int = 0
+    var ranges_ok: bool = true
+    var uv_ok: bool = true
+    var groups: Array = [
+        {"meshes": weapons, "min_tex": -1},
+        {"meshes": props, "min_tex": -2},
+        {"meshes": scp_meshes, "min_tex": -1},
+    ]
+    for g in groups:
+        var is_props: bool = int(g["min_tex"]) == -2
+        for mi_v in g["meshes"]:
+            var mi := mi_v as MeshInstance3D
+            for e in _pbr_surface_materials(mi):
+                var mat: Material = e["mat"]
+                if mat is StandardMaterial3D:
+                    var sm := mat as StandardMaterial3D
+                    if sm.metallic < 0.0 or sm.metallic > 1.0 or sm.roughness < 0.05 or sm.roughness > 1.0:
+                        ranges_ok = false
+                    var texes: Array = [sm.albedo_texture, sm.normal_texture]
+                    if sm.metallic_texture != null:
+                        texes.append(sm.metallic_texture)
+                    if sm.roughness_texture != null:
+                        texes.append(sm.roughness_texture)
+                    for tx_v in texes:
+                        var tx := tx_v as Texture2D
+                        if tx != null:
+                            var mn: int = mini(tx.get_width(), tx.get_height())
+                            if is_props:
+                                min_tex_props = mini(min_tex_props, mn)
+                                tex_count_props += 1
+                            else:
+                                min_tex_ws = mini(min_tex_ws, mn)
+                                tex_count_ws += 1
+                    if sm.albedo_texture != null and mi.mesh != null:
+                        if (mi.mesh.surface_get_format(int(e["surface"])) & Mesh.ARRAY_FORMAT_TEX_UV) == 0:
+                            uv_ok = false
+    print("QA_PBR_INVENTORY weapons_mesh=", int(w_state["meshes"]), " props_mesh=", int(p_state["meshes"]), " scp_mesh=", int(s_state["meshes"]), " tex_ws=", tex_count_ws, " min_tex_ws=", (min_tex_ws if tex_count_ws > 0 else -1), " tex_props=", tex_count_props, " min_tex_props=", (min_tex_props if tex_count_props > 0 else -1))
+    # Kaynak doku kumesi: yakin cekim asset'lerinin 1K+ dokulari diskte ve import edilmis durumda mi
+    var src_ok: bool = true
+    var src_detail: String = ""
+    var src_texes: Array = [
+        "res://assets/weapons_real/textures/rig_basecolor.jpg",
+        "res://assets/weapons_real/textures/rig_normal.jpg",
+        "res://assets/weapons_real/textures/rig_metallic-rig_roughness.jpg",
+        "res://assets/zombies/textures/rig_basecolor.jpg",
+        "res://assets/polyhaven_weapons/service_pistol/textures/service_pistol_diff_1k.jpg",
+        "res://assets/polyhaven_weapons/bolt_action_rifle_7_62/textures/bolt_action_rifle_7_62_diff_1k.jpg",
+    ]
+    for p in src_texes:
+        var t := load(p) as Texture2D
+        if t == null or mini(t.get_width(), t.get_height()) < 1024:
+            src_ok = false
+            src_detail += String(p) + " "
+    check("pbr.source_textures_1024plus", src_ok, src_detail)
+    # Bagli doku varsa dusuk cozunurluklu olamaz (su an runtime baglama yok: envanter tex_ws=0; baglama sonraki dilim)
+    var bound_ok: bool = (tex_count_ws == 0 or min_tex_ws >= 1024) and (tex_count_props == 0 or min_tex_props >= 512)
+    check("pbr.bound_textures_not_lowres", bound_ok, "min_ws=" + str(min_tex_ws if tex_count_ws > 0 else -1) + " min_props=" + str(min_tex_props if tex_count_props > 0 else -1))
+    check("pbr.material_ranges_sane", ranges_ok)
+    check("pbr.textured_surfaces_have_uvs", uv_ok)
