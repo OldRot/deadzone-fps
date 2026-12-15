@@ -2386,6 +2386,7 @@ func _mp_control_scp(delta: float) -> void:
 
 var _facility_root: Node3D = null
 var _facility_props: Array = []
+var _archive_shelves: Array = []
 var _facility_doors: Array = []
 var _facility_door_positions: Array = []
 
@@ -2535,6 +2536,7 @@ func _build_containment_facility() -> void:
         [[Vector3(0, 0.6, 0), Vector3(1.0, 1.2, 0.8)]])
     if safe != null:
         _facility_props.append(safe)
+    _build_archive_shelves(root_node, body)
     print("CONTAINMENT FACILITY built at ", root_node.global_position, " doors=", _facility_doors.size())
 
 var _road_signs: Array = []
@@ -2670,6 +2672,37 @@ func _build_well_poi() -> void:
     bucket.position = Vector3(0, 1.12, 0)
     holder.add_child(bucket)
     print("WELL POI built at ", holder.global_position)
+
+func _build_archive_shelves(root_node: Node3D, body: StaticBody3D) -> void:
+    # Arsiv raflari: bati holu kuzey duvari (x=-10) boyunca 3 unit, dosya kutulariyla dolu.
+    var frame_mat := _fac_mat(Color(0.17, 0.21, 0.19), 0.6)
+    frame_mat.metallic = 0.35
+    var file_colors: Array = [Color(0.45, 0.38, 0.30), Color(0.30, 0.35, 0.42), Color(0.40, 0.30, 0.25), Color(0.35, 0.40, 0.35)]
+    var file_mats: Array = []
+    for fc in file_colors:
+        file_mats.append(_fac_mat(fc, 0.9))
+    for unit_z in [-11.0, -8.0, -5.0]:
+        var holder := Node3D.new()
+        holder.position = Vector3(-9.15, 0.0, unit_z)
+        root_node.add_child(holder)
+        var sbody := StaticBody3D.new()
+        holder.add_child(sbody)
+        _fac_box(holder, sbody, Vector3(0, 1.0, -1.2), Vector3(0.45, 2.0, 0.06), frame_mat)
+        _fac_box(holder, sbody, Vector3(0, 1.0, 1.2), Vector3(0.45, 2.0, 0.06), frame_mat)
+        _fac_box(holder, sbody, Vector3(-0.22, 1.0, 0), Vector3(0.04, 2.0, 2.4), frame_mat)
+        var ui: int = _archive_shelves.size()
+        for lvl in range(4):
+            var ly: float = 0.25 + float(lvl) * 0.55
+            _fac_box(holder, sbody, Vector3(0, ly, 0), Vector3(0.45, 0.05, 2.4), frame_mat)
+            if lvl < 3:
+                for fi in range(7):
+                    if (fi + lvl + ui) % 5 == 4:
+                        continue # bosluk
+                    var fz: float = -0.95 + float(fi) * 0.32
+                    var fmat: Material = file_mats[(fi + lvl * 2 + ui) % file_mats.size()]
+                    _fac_box(holder, null, Vector3(0.02, ly + 0.19, fz), Vector3(0.3, 0.34, 0.09), fmat)
+        _archive_shelves.append(holder)
+    print("ARCHIVE SHELVES built ", _archive_shelves.size())
 
 func _build_road_signs() -> void:
     # Patika boyunca yon tabelalari: spawn'dan yaklasan oyuncuya donuk yuzler.

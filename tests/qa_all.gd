@@ -221,6 +221,23 @@ func _test_boot(ow: Object) -> void:
         var well_px: float = float(ow.call("_path_x", well.global_position.z))
         well_ok = mesh_count >= 10 and has_body and absf(well.global_position.x - well_px) <= 12.0
     check("props.well_poi_placed", well_ok)
+    var shelves: Array = ow.get("_archive_shelves")
+    var shelf_ok: bool = shelves.size() == 3 and fac_root != null
+    if shelf_ok:
+        for sh in shelves:
+            var shn := sh as Node3D
+            var smesh: int = 0
+            var sstack: Array = [shn]
+            while not sstack.is_empty():
+                var sn2: Node = sstack.pop_back()
+                if sn2 is MeshInstance3D:
+                    smesh += 1
+                for ch4 in sn2.get_children():
+                    sstack.append(ch4)
+            var slocal: Vector3 = fac_root.global_transform.affine_inverse() * shn.global_position
+            if smesh < 15 or slocal.x > -8.0 or slocal.z > -2.0:
+                shelf_ok = false
+    check("facility.archive_shelves_placed", shelf_ok, str(shelves.size()))
     var grass: Object = ow.get("_grass")
     check("grass.tiles_merged", grass != null and float(grass.get("tile_size")) >= 16.0 and float(grass.get("radius")) <= 60.0, str(grass.get("tile_size")) if grass else "null")
     var direct_forest: int = 0
