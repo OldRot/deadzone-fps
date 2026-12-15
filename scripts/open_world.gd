@@ -53,6 +53,7 @@ var _chunk_meshes := {}
 var _collisions := {}
 var _species_mesh_cache := {}
 var _chunk_forest_nodes := {}
+var _chunk_forest_full := {}
 var _chunk_trees := {}
 var _chunk_forest_collision := {}
 var _queue: Array = []
@@ -347,6 +348,7 @@ func _remove_chunk(cell: Vector2i) -> void:
         _chunk_meshes.erase(cell)
         _collisions.erase(cell)
         _chunk_forest_nodes.erase(cell)
+        _chunk_forest_full.erase(cell)
         if _chunk_trees.has(cell):
             for td0 in _chunk_trees[cell]:
                 _tree_spots.erase((td0 as Dictionary)["pos"])
@@ -578,7 +580,7 @@ func _species_mesh(key: String) -> Dictionary:
     _species_mesh_cache[key] = meshes
     return meshes
 
-func _build_chunk_forest(cell: Vector2i) -> void:
+func _build_chunk_forest(cell: Vector2i, full: bool = true) -> void:
     if not _chunks.has(cell) or _chunk_forest_nodes.has(cell):
         return
     var root_node: Node3D = _chunks[cell]
@@ -626,7 +628,8 @@ func _build_chunk_forest(cell: Vector2i) -> void:
         if list.is_empty():
             continue
         var meshes := _species_mesh(key)
-        for part in ["trunk", "foliage"]:
+        var parts: Array = ["trunk", "foliage"] if full else ["trunk"]
+        for part in parts:
             if not meshes.has(part):
                 continue
             var mm := MultiMesh.new()
@@ -645,8 +648,9 @@ func _build_chunk_forest(cell: Vector2i) -> void:
             root_node.add_child(mmi)
             nodes.append(mmi)
     _chunk_forest_nodes[cell] = nodes
+    _chunk_forest_full[cell] = full
     _chunk_trees[cell] = trees_data
-    print("CHUNK FOREST ", cell, " trees=", trees_data.size())
+    print("CHUNK FOREST ", cell, " trees=", trees_data.size(), " full=", full)
 
 func _update_chunk_forest(cell: Vector2i) -> void:
     if not _chunks.has(cell):
@@ -654,13 +658,26 @@ func _update_chunk_forest(cell: Vector2i) -> void:
     var pc := _player_cell()
     var dist := cell.distance_to(pc)
     if dist <= 2.0 and not _chunk_forest_nodes.has(cell):
-        _build_chunk_forest(cell)
+        _build_chunk_forest(cell, dist <= 1.0)
+    elif dist <= 1.0 and _chunk_forest_nodes.has(cell) and not bool(_chunk_forest_full.get(cell, true)):
+        for n in _chunk_forest_nodes[cell]:
+            var node2 := n as Node
+            if node2 and not node2.is_queued_for_deletion():
+                node2.queue_free()
+        _chunk_forest_nodes.erase(cell)
+        if _chunk_trees.has(cell):
+            for td1 in _chunk_trees[cell]:
+                _tree_spots.erase((td1 as Dictionary)["pos"])
+        _chunk_trees.erase(cell)
+        _chunk_forest_full.erase(cell)
+        _build_chunk_forest(cell, true)
     elif dist > 3.0 and _chunk_forest_nodes.has(cell):
         for n in _chunk_forest_nodes[cell]:
             var node := n as Node
             if node and not node.is_queued_for_deletion():
                 node.queue_free()
         _chunk_forest_nodes.erase(cell)
+        _chunk_forest_full.erase(cell)
         if _chunk_trees.has(cell):
             for td0 in _chunk_trees[cell]:
                 _tree_spots.erase((td0 as Dictionary)["pos"])

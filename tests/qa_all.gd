@@ -295,6 +295,43 @@ func _test_boot(ow: Object) -> void:
     for k0 in ct.keys():
         tree_total += (ct[k0] as Array).size()
     check("forest.single_system_trees", tree_total > 0 and tree_total < 1500 and tree_total == (ow.get("_tree_spots") as Array).size(), "trees=" + str(tree_total) + " spots=" + str((ow.get("_tree_spots") as Array).size()))
+    var pc0: Vector2i = ow.call("_player_cell")
+    var cfn: Dictionary = ow.get("_chunk_forest_nodes")
+    var far_cell := Vector2i(99999, 99999)
+    var near_foliage: bool = false
+    for kk in cfn.keys():
+        var kv: Vector2i = kk
+        var dd0: float = kv.distance_to(pc0)
+        if dd0 > 1.41 and dd0 <= 2.01 and far_cell.x > 90000:
+            far_cell = kv
+        if dd0 <= 1.01:
+            for nn in cfn[kk]:
+                if String((nn as Node).name).ends_with("_foliage"):
+                    near_foliage = true
+    var far_trunk_only: bool = far_cell.x < 90000
+    if far_trunk_only:
+        for nn2 in cfn[far_cell]:
+            if String((nn2 as Node).name).ends_with("_foliage"):
+                far_trunk_only = false
+    check("forest.lod_far_ring_trunk_only", far_trunk_only and near_foliage, "far=" + str(far_cell))
+    if far_cell.x < 90000:
+        var fcx: float = float(far_cell.x) * 128.0 + 64.0
+        var fcz: float = float(far_cell.y) * 128.0 + 64.0
+        var fgy: float = float(ow.call("height_at", fcx, fcz))
+        player.global_position = Vector3(fcx, fgy + 1.5, fcz)
+        await wait(0.3)
+        ow.call("_update_chunk_forest", far_cell)
+        var trans_foliage: bool = false
+        var cfn2: Dictionary = ow.get("_chunk_forest_nodes")
+        if cfn2.has(far_cell):
+            for nn3 in cfn2[far_cell]:
+                if String((nn3 as Node).name).ends_with("_foliage"):
+                    trans_foliage = true
+        check("forest.lod_transition_full_on_approach", trans_foliage)
+        var px9: float = float(ow.call("_path_x", 160.0))
+        var gy9: float = float(ow.call("height_at", px9, 160.0))
+        player.global_position = Vector3(px9, gy9 + 1.5, 160.0)
+        await wait(0.5)
     check("prox.pulse_label_exists", ow.get("_pulse_label") != null)
     var pp: AudioStreamPlayer = ow.get("_pulse_player")
     var pstream := pp.stream as AudioStreamWAV if pp else null
