@@ -256,6 +256,33 @@ func _test_boot(ow: Object) -> void:
         var clocal: Vector3 = fac_root.global_transform.affine_inverse() * ctrl.global_position
         ctrl_ok = cmesh >= 12 and cemissive >= 3 and clocal.x < -8.0 and clocal.z > 2.0
     check("facility.control_room_placed", ctrl_ok)
+    var cwin: Node3D = ow.get("_cell_window")
+    var cwin_ok: bool = cwin != null and fac_root != null
+    if cwin_ok:
+        var wmesh: int = 0
+        var wstack: Array = [cwin]
+        while not wstack.is_empty():
+            var wn2: Node = wstack.pop_back()
+            if wn2 is MeshInstance3D:
+                wmesh += 1
+            for ch6 in wn2.get_children():
+                wstack.append(ch6)
+        var wlocal: Vector3 = fac_root.global_transform.affine_inverse() * cwin.global_position
+        cwin_ok = wmesh >= 6 and absf(wlocal.x - 1.6) < 0.3 and wlocal.z < -8.0
+    check("cell.observation_window_placed", cwin_ok)
+    var scp0: Object = ow.get("_scp096")
+    if scp0 != null and is_instance_valid(scp0):
+        scp0.set("_state", 0)
+    ow.call("_update_cell_warning", 0.1)
+    var calm_lvl: float = float(ow.get("_cell_warn_level"))
+    scp0.set("_state", 2)
+    var flash_seen: bool = false
+    for i in range(12):
+        ow.call("_update_cell_warning", 0.1)
+        if (ow.get("_cell_light") as OmniLight3D) != null and (ow.get("_cell_light") as OmniLight3D).light_energy > 1.5:
+            flash_seen = true
+    check("cell.warning_light_by_state", calm_lvl < 0.3 and float(ow.get("_cell_warn_level")) >= 0.99 and flash_seen, "calm=" + str(calm_lvl))
+    scp0.set("_state", 0)
     var grass: Object = ow.get("_grass")
     check("grass.tiles_merged", grass != null and float(grass.get("tile_size")) >= 16.0 and float(grass.get("radius")) <= 60.0, str(grass.get("tile_size")) if grass else "null")
     var direct_forest: int = 0

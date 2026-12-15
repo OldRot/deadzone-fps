@@ -510,6 +510,7 @@ func _process(delta: float) -> void:
     if _control_led_mat:
         _control_led_mat.emission_energy_multiplier = 2.2 if sin(_elapsed_time * 4.0) > 0.0 else 0.25
     _update_weather(delta)
+    _update_cell_warning(delta)
     if _wind_player:
         _wind_player.volume_db = -20.0 + sin(_elapsed_time * 0.13) * 1.8 + sin(_elapsed_time * 0.041) * 2.4 + _storm_factor * 7.0
     _stream_timer += delta
@@ -2509,6 +2510,7 @@ func _build_containment_facility() -> void:
     cell_light.omni_range = 9.0
     cell_light.shadow_enabled = false
     root_node.add_child(cell_light)
+    _cell_light = cell_light
     var store_light := OmniLight3D.new()
     store_light.position = Vector3(-5.8, 2.6, -8)
     store_light.light_color = Color(0.9, 0.92, 0.95)
@@ -2540,6 +2542,7 @@ func _build_containment_facility() -> void:
         _facility_props.append(safe)
     _build_archive_shelves(root_node, body)
     _build_control_room(root_node)
+    _build_cell_window(root_node)
     print("CONTAINMENT FACILITY built at ", root_node.global_position, " doors=", _facility_doors.size())
 
 var _road_signs: Array = []
@@ -2678,6 +2681,54 @@ func _build_well_poi() -> void:
 
 var _control_room: Node3D = null
 var _control_led_mat: StandardMaterial3D = null
+
+var _cell_light: OmniLight3D = null
+var _cell_window: Node3D = null
+var _cell_warn_level: float = 0.12
+var _cell_warn_t: float = 0.0
+
+func _build_cell_window(root_node: Node3D) -> void:
+    # Kilitli gozlem penceresi: hucre bolme duvarinda (x=1.6, z=-10.5), koridor yuzunde.
+    var holder := Node3D.new()
+    holder.position = Vector3(1.6, 0.0, -10.5)
+    root_node.add_child(holder)
+    _cell_window = holder
+    var frame_mat := _fac_mat(Color(0.12, 0.12, 0.13), 0.55)
+    frame_mat.metallic = 0.6
+    var glass_mat := _fac_mat(Color(0.35, 0.08, 0.06), 0.25)
+    glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    glass_mat.albedo_color.a = 0.72
+    glass_mat.emission_enabled = true
+    glass_mat.emission = Color(0.5, 0.08, 0.05)
+    glass_mat.emission_energy_multiplier = 0.35
+    _fac_box(holder, null, Vector3(-0.16, 2.22, 0), Vector3(0.1, 0.14, 1.44), frame_mat)
+    _fac_box(holder, null, Vector3(-0.16, 1.18, 0), Vector3(0.1, 0.14, 1.44), frame_mat)
+    _fac_box(holder, null, Vector3(-0.16, 1.7, -0.68), Vector3(0.1, 1.18, 0.14), frame_mat)
+    _fac_box(holder, null, Vector3(-0.16, 1.7, 0.68), Vector3(0.1, 1.18, 0.14), frame_mat)
+    _fac_box(holder, null, Vector3(-0.05, 1.7, 0), Vector3(0.05, 0.92, 1.24), glass_mat)
+    for bz in [-0.41, 0.0, 0.41]:
+        _fac_box(holder, null, Vector3(-0.24, 1.7, bz), Vector3(0.05, 1.0, 0.05), frame_mat)
+    _fac_box(holder, null, Vector3(-0.26, 1.32, 0.85), Vector3(0.09, 0.2, 0.15), frame_mat)
+    _fac_sign(root_node, Vector3(1.28, 2.5, -10.5), -PI * 0.5, "HUCRE-01\nKILITLI")
+
+func _update_cell_warning(delta: float) -> void:
+    _cell_warn_t += delta
+    var lvl: float = 0.12
+    if _scp096 != null and is_instance_valid(_scp096):
+        var st: int = int(_scp096.get("_state"))
+        if st == 2:
+            lvl = 1.0
+        elif st == 1:
+            lvl = 0.6
+        elif _facility_root != null and player != null:
+            var door_w: Vector3 = _facility_root.to_global(Vector3(1.6, 0, -7.0))
+            lvl = 0.45 if player.global_position.distance_to(door_w) < 12.0 else 0.12
+    _cell_warn_level = lvl
+    if _cell_light != null:
+        var e: float = lerpf(0.5, 2.2, lvl)
+        if lvl >= 0.99 and sin(_cell_warn_t * 10.0) <= 0.0:
+            e *= 0.25
+        _cell_light.light_energy = e
 
 func _build_control_room(root_node: Node3D) -> void:
     # Kontrol konsolu: bati holu guneyi, bati duvari boyunca (guney kapisini kapatmaz).
