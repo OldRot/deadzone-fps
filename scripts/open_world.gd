@@ -507,6 +507,8 @@ func _process(delta: float) -> void:
                 _msg_until = -1.0
     if _campfire_light:
         _campfire_light.light_energy = 1.15 + sin(_elapsed_time * 11.0) * 0.12 + sin(_elapsed_time * 23.3) * 0.08
+    if _control_led_mat:
+        _control_led_mat.emission_energy_multiplier = 2.2 if sin(_elapsed_time * 4.0) > 0.0 else 0.25
     _update_weather(delta)
     if _wind_player:
         _wind_player.volume_db = -20.0 + sin(_elapsed_time * 0.13) * 1.8 + sin(_elapsed_time * 0.041) * 2.4 + _storm_factor * 7.0
@@ -2537,6 +2539,7 @@ func _build_containment_facility() -> void:
     if safe != null:
         _facility_props.append(safe)
     _build_archive_shelves(root_node, body)
+    _build_control_room(root_node)
     print("CONTAINMENT FACILITY built at ", root_node.global_position, " doors=", _facility_doors.size())
 
 var _road_signs: Array = []
@@ -2672,6 +2675,67 @@ func _build_well_poi() -> void:
     bucket.position = Vector3(0, 1.12, 0)
     holder.add_child(bucket)
     print("WELL POI built at ", holder.global_position)
+
+var _control_room: Node3D = null
+var _control_led_mat: StandardMaterial3D = null
+
+func _build_control_room(root_node: Node3D) -> void:
+    # Kontrol konsolu: bati holu guneyi, bati duvari boyunca (guney kapisini kapatmaz).
+    var holder := Node3D.new()
+    holder.position = Vector3(-9.3, 0.0, 9.5)
+    holder.rotation.y = -PI * 0.5
+    root_node.add_child(holder)
+    _control_room = holder
+    var sbody := StaticBody3D.new()
+    holder.add_child(sbody)
+    var desk_mat := _fac_mat(Color(0.14, 0.15, 0.16), 0.6)
+    var dark_mat := _fac_mat(Color(0.08, 0.09, 0.1), 0.7)
+    var metal_mat := _fac_mat(Color(0.3, 0.3, 0.32), 0.5)
+    metal_mat.metallic = 0.6
+    _control_led_mat = _fac_mat(Color(0.4, 0.05, 0.04), 0.4)
+    _control_led_mat.emission_enabled = true
+    _control_led_mat.emission = Color(1.0, 0.15, 0.1)
+    _control_led_mat.emission_energy_multiplier = 1.5
+    var screen_cols: Array = [Color(0.08, 0.35, 0.18), Color(0.15, 0.28, 0.42), Color(0.45, 0.08, 0.06)]
+    # masa
+    _fac_box(holder, sbody, Vector3(0, 0.78, 0), Vector3(2.4, 0.08, 0.8), desk_mat)
+    _fac_box(holder, sbody, Vector3(-1.1, 0.39, 0), Vector3(0.08, 0.78, 0.7), desk_mat)
+    _fac_box(holder, sbody, Vector3(1.1, 0.39, 0), Vector3(0.08, 0.78, 0.7), desk_mat)
+    # monitorler (ekranlar -z yonune bakar: holder rotasyonu east'e cevirir)
+    for mi2 in range(3):
+        var mx: float = -0.8 + float(mi2) * 0.8
+        _fac_box(holder, null, Vector3(mx, 1.05, 0.18), Vector3(0.07, 0.5, 0.07), dark_mat)
+        var mon := MeshInstance3D.new()
+        var mm2 := BoxMesh.new()
+        mm2.size = Vector3(0.72, 0.46, 0.05)
+        mon.mesh = mm2
+        mon.material_override = dark_mat
+        mon.position = Vector3(mx, 1.42, 0.12)
+        mon.rotation.x = -0.12
+        holder.add_child(mon)
+        var scr := MeshInstance3D.new()
+        var sm2 := BoxMesh.new()
+        sm2.size = Vector3(0.64, 0.38, 0.02)
+        scr.mesh = sm2
+        var smat := _fac_mat(screen_cols[mi2], 0.35)
+        smat.emission_enabled = true
+        smat.emission = screen_cols[mi2]
+        smat.emission_energy_multiplier = 1.1
+        scr.material_override = smat
+        scr.position = Vector3(mx, 1.42, 0.085)
+        scr.rotation.x = -0.12
+        holder.add_child(scr)
+        _fac_box(holder, null, Vector3(mx, 0.84, -0.18), Vector3(0.55, 0.03, 0.18), dark_mat)
+    # sandalye
+    _fac_box(holder, null, Vector3(0, 0.5, -0.95), Vector3(0.55, 0.07, 0.5), dark_mat)
+    _fac_box(holder, null, Vector3(0, 0.98, -1.18), Vector3(0.55, 0.62, 0.06), dark_mat)
+    _fac_box(holder, null, Vector3(0, 0.25, -0.95), Vector3(0.08, 0.5, 0.08), metal_mat)
+    # server rafi + LED seridi
+    _fac_box(holder, sbody, Vector3(1.75, 1.0, 0.1), Vector3(0.7, 2.0, 0.6), dark_mat)
+    _fac_box(holder, null, Vector3(1.75, 1.72, -0.22), Vector3(0.5, 0.06, 0.03), _control_led_mat)
+    _fac_box(holder, null, Vector3(1.75, 1.35, -0.22), Vector3(0.5, 0.04, 0.03), metal_mat)
+    _fac_box(holder, null, Vector3(1.75, 0.95, -0.22), Vector3(0.5, 0.04, 0.03), metal_mat)
+    print("CONTROL ROOM built")
 
 func _build_archive_shelves(root_node: Node3D, body: StaticBody3D) -> void:
     # Arsiv raflari: bati holu kuzey duvari (x=-10) boyunca 3 unit, dosya kutulariyla dolu.

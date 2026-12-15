@@ -238,6 +238,24 @@ func _test_boot(ow: Object) -> void:
             if smesh < 15 or slocal.x > -8.0 or slocal.z > -2.0:
                 shelf_ok = false
     check("facility.archive_shelves_placed", shelf_ok, str(shelves.size()))
+    var ctrl: Node3D = ow.get("_control_room")
+    var ctrl_ok: bool = ctrl != null and fac_root != null
+    if ctrl_ok:
+        var cmesh: int = 0
+        var cemissive: int = 0
+        var cstack: Array = [ctrl]
+        while not cstack.is_empty():
+            var cn2: Node = cstack.pop_back()
+            if cn2 is MeshInstance3D:
+                cmesh += 1
+                var cmat: Material = (cn2 as MeshInstance3D).material_override
+                if cmat is StandardMaterial3D and (cmat as StandardMaterial3D).emission_enabled:
+                    cemissive += 1
+            for ch5 in cn2.get_children():
+                cstack.append(ch5)
+        var clocal: Vector3 = fac_root.global_transform.affine_inverse() * ctrl.global_position
+        ctrl_ok = cmesh >= 12 and cemissive >= 3 and clocal.x < -8.0 and clocal.z > 2.0
+    check("facility.control_room_placed", ctrl_ok)
     var grass: Object = ow.get("_grass")
     check("grass.tiles_merged", grass != null and float(grass.get("tile_size")) >= 16.0 and float(grass.get("radius")) <= 60.0, str(grass.get("tile_size")) if grass else "null")
     var direct_forest: int = 0
