@@ -204,6 +204,23 @@ func _test_boot(ow: Object) -> void:
             if absf(flocal.x) > 10.0 or absf(flocal.z) > 14.0:
                 fprops_ok = false
     check("facility.interior_props_placed", fprops_ok, str(fprops.size()))
+    var well: Node3D = ow.get("_well_root")
+    var well_ok: bool = well != null
+    if well_ok:
+        var mesh_count: int = 0
+        var has_body: bool = false
+        var wstack2: Array = [well]
+        while not wstack2.is_empty():
+            var wn2: Node = wstack2.pop_back()
+            if wn2 is MeshInstance3D:
+                mesh_count += 1
+            if wn2 is StaticBody3D:
+                has_body = true
+            for ch3 in wn2.get_children():
+                wstack2.append(ch3)
+        var well_px: float = float(ow.call("_path_x", well.global_position.z))
+        well_ok = mesh_count >= 10 and has_body and absf(well.global_position.x - well_px) <= 12.0
+    check("props.well_poi_placed", well_ok)
     var grass: Object = ow.get("_grass")
     check("grass.tiles_merged", grass != null and float(grass.get("tile_size")) >= 16.0 and float(grass.get("radius")) <= 60.0, str(grass.get("tile_size")) if grass else "null")
     var direct_forest: int = 0
