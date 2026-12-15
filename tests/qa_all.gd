@@ -87,6 +87,7 @@ func _ready() -> void:
     await _test_mp_slow_limit(ow)
     await _test_weather(ow)
     await _test_storm(ow)
+    await _test_pbr_audit(ow)
     _test_settings_roundtrip()
     await _test_performance_snapshot(ow)
     await _test_material_integrity(ow)
@@ -1255,6 +1256,59 @@ func _test_storm(ow: Object) -> void:
     ow.set("_weather_t", 0.0)
     await wait(0.3)
 
+func _pbr_bad_white(root: Node) -> int:
+    var bad: int = 0
+    var meshes: Array = []
+    ow_collect(root, meshes)
+    for mi_data in meshes:
+        var mi := mi_data as MeshInstance3D
+        if mi == null or mi.mesh == null:
+            continue
+        for si in range(mi.mesh.get_surface_count()):
+            var sm: Material = mi.material_override if mi.material_override != null else mi.get_surface_override_material(si)
+            if sm == null:
+                sm = mi.mesh.surface_get_material(si)
+            if sm is StandardMaterial3D:
+                var std := sm as StandardMaterial3D
+                var c: Color = std.albedo_color
+                if std.albedo_texture == null and c.r > 0.92 and c.g > 0.92 and c.b > 0.92:
+                    bad += 1
+                    break
+    return bad
+
+func ow_collect(node: Node, out: Array) -> void:
+    if node is MeshInstance3D:
+        out.append(node)
+    for ch in node.get_children():
+        ow_collect(ch, out)
+
+func _test_pbr_audit(ow: Object) -> void:
+    var ak_holder: Node3D = ow.get("_ak_holder")
+    var ak_ok: bool = ak_holder != null
+    var ak_textured: int = 0
+    var ak_total: int = 0
+    if ak_ok:
+        var ameshes: Array = []
+        ow_collect(ak_holder, ameshes)
+        for mi_data in ameshes:
+            var mi := mi_data as MeshInstance3D
+            var m: Material = mi.material_override
+            if m is StandardMaterial3D:
+                ak_total += 1
+                var std := m as StandardMaterial3D
+                if std.albedo_texture != null and std.roughness >= 0.2 and std.roughness <= 0.9 and std.metallic >= 0.0 and std.metallic <= 0.9:
+                    ak_textured += 1
+        ak_ok = ak_total > 0 and ak_textured == ak_total
+    check("pbr.ak_materials_textured_consistent", ak_ok, str(ak_textured) + "/" + str(ak_total))
+    var sniper_holder: Node3D = ow.get("_sniper_holder")
+    check("pbr.sniper_no_default_white", sniper_holder != null and _pbr_bad_white(sniper_holder) == 0)
+    var wrecks: Array = ow.get("_wreck_props")
+    var wreck_bad: int = 0
+    for wp in wrecks:
+        wreck_bad += _pbr_bad_white(wp)
+    check("pbr.props_no_default_white", wrecks.size() == 2 and wreck_bad == 0, "bad=" + str(wreck_bad))
+    await wait(0.3)
+
 func _test_performance_snapshot(ow: Object) -> void:
     await wait(1.0)
     var fps: float = Performance.get_monitor(Performance.TIME_FPS)
@@ -1359,7 +1413,7 @@ func _test_material_integrity(ow: Object) -> void:
                             else:
                                 min_tex_ws = mini(min_tex_ws, mn)
                                 tex_count_ws += 1
-                    if sm.albedo_texture != null and mi.mesh != null:
+                    if sm.albedo_texture != null and mi.mesh != null and not sm.uv1_triplanar:
                         if (mi.mesh.surface_get_format(int(e["surface"])) & Mesh.ARRAY_FORMAT_TEX_UV) == 0:
                             uv_ok = false
     print("QA_PBR_INVENTORY weapons_mesh=", int(w_state["meshes"]), " props_mesh=", int(p_state["meshes"]), " scp_mesh=", int(s_state["meshes"]), " tex_ws=", tex_count_ws, " min_tex_ws=", (min_tex_ws if tex_count_ws > 0 else -1), " tex_props=", tex_count_props, " min_tex_props=", (min_tex_props if tex_count_props > 0 else -1))

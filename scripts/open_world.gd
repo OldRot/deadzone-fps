@@ -146,8 +146,8 @@ func _make_noises() -> void:
 
 func _make_materials() -> void:
     _noise_tex = NoiseTexture2D.new()
-    _noise_tex.width = 256
-    _noise_tex.height = 256
+    _noise_tex.width = 1024
+    _noise_tex.height = 1024
     _noise_tex.seamless = true
     var fn := FastNoiseLite.new()
     fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -3580,12 +3580,41 @@ func _weapon_mat(color: Color, metallic: float, roughness: float) -> StandardMat
 func _ak_plain_mat(color: Color, metallic: float, roughness: float) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
     m.albedo_color = color
+    m.albedo_texture = _noise_tex
+    m.uv1_triplanar = true
+    m.uv1_world_triplanar = true
+    m.uv1_scale = Vector3(2.5, 2.5, 2.5)
     m.metallic = metallic
     m.roughness = roughness
     m.emission_enabled = true
     m.emission = color
     m.emission_energy_multiplier = 0.22
     return m
+
+func _polish_white_materials(root: Node, fallback: Material) -> int:
+    # Doku'suz varsayilan-beyaz yuzeyleri dokulu fallback ile degistirir (yakin cekim tutarliligi).
+    var fixed: int = 0
+    var meshes: Array = []
+    _collect_mesh_instances(root, meshes)
+    for mi_data in meshes:
+        var mi := mi_data as MeshInstance3D
+        if mi == null or mi.mesh == null:
+            continue
+        var bad: bool = false
+        for si in range(mi.mesh.get_surface_count()):
+            var sm: Material = mi.material_override if mi.material_override != null else mi.get_surface_override_material(si)
+            if sm == null:
+                sm = mi.mesh.surface_get_material(si)
+            if sm is StandardMaterial3D:
+                var std := sm as StandardMaterial3D
+                var c: Color = std.albedo_color
+                if std.albedo_texture == null and c.r > 0.92 and c.g > 0.92 and c.b > 0.92:
+                    bad = true
+                    break
+        if bad:
+            mi.material_override = fallback
+            fixed += 1
+    return fixed
 
 func _upgrade_weapon_materials() -> void:
     var gunmetal := _weapon_mat(Color(0.13, 0.13, 0.14), 0.85, 0.38)
@@ -3627,6 +3656,14 @@ func _upgrade_weapon_materials() -> void:
             else:
                 ak_mi.material_override = ak_dark
         print("AK MATERIALS APPLIED count=", ak_meshes.size())
+    var polished: int = 0
+    if _sniper_holder:
+        polished += _polish_white_materials(_sniper_holder, gunmetal)
+    var rust_fallback := _weapon_mat(Color(0.30, 0.22, 0.16), 0.05, 0.85)
+    for wp in _wreck_props:
+        polished += _polish_white_materials(wp, rust_fallback)
+    if polished > 0:
+        print("PBR POLISH fixed white materials count=", polished)
     print("WEAPON MATERIALS UPGRADED")
 
 func _take_screenshot() -> void:
